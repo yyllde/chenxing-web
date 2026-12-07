@@ -197,10 +197,10 @@ var SERVICE_CATEGORIES = [
       },
       {
         id: 'item-mwhi5nvcrx8h',
-        title: '大红曼德尔砖',
+        title: '基础护航单',
         subtitle: '',
         image: null,
-        contentImage: 'assets/images/content-item-mwhi5nvcrx8h-d4e84e1d.webp',
+        contentImage: 'assets/images/content-item-mwhi5nvcrx8h-85898477.webp',
         prices: [],
         rule: ''
       }
