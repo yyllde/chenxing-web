@@ -60,15 +60,25 @@
 }
 
 html {
-  scroll-behavior: smooth;
+  /* 2026-12-08：这里原来是 smooth。全局平滑滚动会把「任何一次 scrollTop 归零」
+     演成一段约 0.5 秒的平滑动画 —— 在 iOS 微信里表现就是访客正往下滑，
+     页面自己慢慢弹回顶部（录屏里那次回顶跨了 4~6 帧）。改成同步滚动，
+     页面内不再有「自己动」的滚动动画。 */
+  scroll-behavior: auto;
   /* 吸顶导航的高度补偿：锚点跳转时不被导航挡住 */
   scroll-padding-top: 70px;
+  /* 横向裁剪放在 html 上（原来写在 body 上，见下面 body 的说明）。
+     150px 的装饰元素溢出时由这里裁掉，不会产生横向滚动条。 */
+  overflow-x: hidden;
 }
 
 body {
   /* 页面底色（可用 config.js 的 SITE_CONFIG.background 覆盖） */
   background: var(--page-bg, linear-gradient(180deg, #fce7f3 0%, #fdf2f8 30%, #f3e8ff 100%));
-  background-attachment: fixed;
+  /* 2026-12-08：原来是 fixed。渐变本身不依赖 fixed（它是纵向 180deg 渐变，
+     跟着视口固定反而看不出来），但 iOS WKWebView 会为了它每帧整页重绘，
+     页面一长滚动手感直接崩（卡住 / 白屏 / 回弹）。 */
+  background-attachment: scroll;
   color: var(--tx);
   /* 正文不再指定 "Noto Sans SC"：那个字体文件 4.6 MB，而苹方 / 微软雅黑
      这些系统字体本来就装在每个中文用户的设备上，字形几乎一样。
@@ -78,7 +88,12 @@ body {
   min-height: 100vh;
   /* 给固定在底部的两个按钮留出空间 */
   padding-bottom: var(--cta-space);
-  overflow-x: hidden;
+  /* 2026-12-08：不要在这里写 overflow-x: hidden。
+     iOS WKWebView 看到 body 有 overflow 裁剪，会给 body 单独造一条滚动容器，
+     手指下滑时滑动事件被喂给副容器，松手后再把主容器同步回去 ——
+     表现就是「往下滑一下，页面弹回顶部」，惯性也一起消失。
+     横向裁剪已经上移到 html（见文件开头），body 保持 visible。 */
+  overflow-x: visible;
 }
 
 /* 手写风格字体：标题、按钮等活泼元素专用。

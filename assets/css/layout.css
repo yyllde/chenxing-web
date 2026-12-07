@@ -227,12 +227,18 @@
   display: block;               /* 单行：交给内部横向滚动 */
   overflow-x: auto;
   overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
+  /* 2026-12-08：原来是 touch。吸住后这一行变成横向滚动容器，滚动逻辑会顺手把
+     竖向手势也接过去；配合 scroll-behavior: smooth（每帧写 scrollLeft 都会
+     重启一段横向动画），手指往下滑时页面就不动了。改 auto 交回给文档滚动。 */
+  -webkit-overflow-scrolling: auto;
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
   white-space: nowrap;
   text-align: center;
   padding: 10px 12px;
-  scroll-behavior: smooth;
+  /* 2026-12-08：原来是 smooth。选中项居中（main.js 的 subsCenterActive）
+     在滚动过程中每帧都会写 scrollLeft，smooth 会不停重启动画 → 抢手势。 */
+  scroll-behavior: auto;
   box-shadow: 0 8px 20px rgba(236, 72, 153, .16);
 }.subtabs.is-stuck::-webkit-scrollbar { display: none; }
 .subtabs.is-stuck .subtab {

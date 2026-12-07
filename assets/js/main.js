@@ -374,15 +374,24 @@
 
   /* 跳转：catId 必填，itemId 可选，scroll 控制是否回到顶部 */
   function go(catId, itemId, scroll) {
+    var nextItem = itemId || null;
+    if (catId === ALL) nextItem = null;
+
+    /* 2026-12-08：点到的就是当前这一格（吸顶后手指误触、连点都很常见）→ 什么都不做。
+       原来会走完 renderTabs + renderContent：整段 #content 被清空重建，滚动位置
+       当场丢失，加上最后的 scrollTo(top:0)，表现就是「手指一碰，页面回顶」。 */
+    if (catId === state.cat && nextItem === state.item) return;
+
     state.cat = catId;
-    state.item = itemId || null;
-    if (catId === ALL) state.item = null;
+    state.item = nextItem;
 
     renderTabs();
     renderContent();
     syncUrl();
 
-    if (scroll !== false) window.scrollTo({ top: 0, behavior: 'smooth' });
+    /* 2026-12-08：behavior 从 smooth 改 auto。切分类本来就该立刻到顶，
+       没必要再来一段 0.5 秒的滚动动画（iOS 上任何滚动动画都容易和手势打架）。 */
+    if (scroll !== false) window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
   function renderTabs() {
@@ -420,6 +429,24 @@
 
     /* 内容刚重建过：重新挂一次吸顶钩子（「全部」视图里没有胶囊行，函数自己会跳过） */
     initSubtabsSticky();
+  }
+
+  /* 2026-12-08：内容重建 = 先清空 #content 再重建。清空的那一瞬间文档高度会掉到
+     很短，浏览器立刻把 scrollY 夹到新的上限（实测 1500 → 1165，正好是胶囊行
+     吸顶前后 394→59 的那 335px 差额），访客看到的是「页面往下跳 / 直接回到顶部」。
+     云端每 10 秒的 rev 轮询一旦命中更新就会走一遍重建，所以长页面里这现象会反复出现。
+     下面这个包装器在重建前后记住 scrollY 再写回去，写回时临时关掉平滑滚动，
+     避免又演出一段回弹动画。用户的主动操作（切分类 / 点玩法）不套这个包装，
+     它们本来就该回到顶部。 */
+  function keepScrollAround(rebuild) {
+    var de = document.documentElement;
+    var y = window.pageYOffset || de.scrollTop || 0;
+    rebuild();
+    if (y <= 0) return;
+    var prev = de.style.scrollBehavior;
+    de.style.scrollBehavior = 'auto';
+    window.scrollTo(0, y);
+    de.style.scrollBehavior = prev;
   }
 
   /* ---- 4.1 「全部」视图：每个分类一张卡片 ---- */
@@ -762,7 +789,13 @@
     var centerInContent = (cur.left - box.left) + subsEl.scrollLeft + cur.width / 2;
     var max = subsEl.scrollWidth - subsEl.clientWidth;
     if (max <= 0) return;   /* 没得滚（玩法少 / 屏幕宽）就别动 */
-    subsEl.scrollLeft = Math.max(0, Math.min(max, centerInContent - subsEl.clientWidth / 2));
+    var target = Math.max(0, Math.min(max, centerInContent - subsEl.clientWidth / 2));
+    /* 2026-12-08：只在真的需要移动时才写 scrollLeft。
+       subsSync 挂在 window 的 scroll 事件上，滚动过程中这里每帧都会被调用；
+       每帧写入同一个值会不停重启横向平滑动画，在 iOS 上等于把竖向手势抢走
+       （手指往下滑，页面一动不动）。差不到 1.5px 就当已经在位，直接返回。 */
+    if (Math.abs(target - subsEl.scrollLeft) < 1.5) return;
+    subsEl.scrollLeft = target;
   }
 
   function subsSync() {
@@ -771,7 +804,12 @@
 
     /* 每次都重新量：标签栏高度会随字体 / 断点变化，不能用缓存值 */
     var tabsH = subsMeasureTabs();
-    var stuck = subsSealEl.getBoundingClientRect().top <= tabsH + 1;
+    /* 2026-12-08：进出吸顶各留 6px 回差（迟滞）。原来进出用同一个阈值，
+       停在阈值附近上下抖 1px 就会把「多行 394px」和「单行 59px」来回切，
+       文档高度跟着 2738↔2403 反复跳变 —— 这是「滑到某个位置就卡住 / 被拽回顶」的
+       直接原因之一。 */
+    var edge = subsSealEl.getBoundingClientRect().top;
+    var stuck = (subsStuck === true) ? edge <= tabsH + 6 : edge <= tabsH + 1;
 
     if (stuck !== subsStuck) {
       subsStuck = stuck;
@@ -1177,12 +1215,15 @@
     if (before === after) return false;   /* 内容没变就不重绘，避免闪一下、也避免白下一遍图 */
 
     /* 真的变了才重绘。各渲染函数都是「先清空再重建」，可以安全重复调用。
-       没换过的图地址不变，浏览器直接吃缓存，所以重绘不会重新下载它们。 */
-    applySiteConfig();
-    renderHero();
-    renderTabs();
-    renderContent();
-    renderSiteParts();
+       没换过的图地址不变，浏览器直接吃缓存，所以重绘不会重新下载它们。
+       2026-12-08：整段包进 keepScrollAround，定时轮询命中更新时不会把滚动位置夹走。 */
+    keepScrollAround(function () {
+      applySiteConfig();
+      renderHero();
+      renderTabs();
+      renderContent();
+      renderSiteParts();
+    });
     return true;
   }
 
@@ -1271,8 +1312,12 @@
       if (list.length) state.cat = list[0].id;
     }
 
-    renderTabs();
-    renderContent();
+    /* 2026-12-08：hashchange（后退/前进、点别人发的分享链接）也是「不是用户点的
+       重绘」，同样要保住滚动位置；真的换了分类时 go() 那条路径才回顶。 */
+    keepScrollAround(function () {
+      renderTabs();
+      renderContent();
+    });
   }
 
   function init() {
@@ -1330,9 +1375,12 @@
        所以留一个显式重绘口，验证脚本才能用「构造好的内容」测取图优先级。 */
     window.CX_RERENDER = function () {
       /* 2026-11-03：先重算站点级变量（主题色等），否则用构造内容测主题色测不到 */
-      applySiteConfig();
-      renderTabs();
-      renderContent();
+      /* 2026-12-08：测试钩子也走 keepScrollAround，行为与线上轮询重绘保持一致 */
+      keepScrollAround(function () {
+        applySiteConfig();
+        renderTabs();
+        renderContent();
+      });
       return true;
     };
 
