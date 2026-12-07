@@ -391,7 +391,10 @@
 
     /* 2026-12-08：behavior 从 smooth 改 auto。切分类本来就该立刻到顶，
        没必要再来一段 0.5 秒的滚动动画（iOS 上任何滚动动画都容易和手势打架）。 */
-    if (scroll !== false) window.scrollTo({ top: 0, behavior: 'auto' });
+    if (scroll !== false) {
+      cxMarkJump();   /* 2026-12-08：告诉「回顶护栏」这次回顶是用户点的，别拦 */
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
   }
 
   function renderTabs() {
@@ -1320,6 +1323,78 @@
     });
   }
 
+  /* ============================================================
+     回顶护栏（2026-12-08）
+     背景：iOS 微信 WKWebView 里，只要页面在滚动过程中被「任何东西」把滚动位置
+     挪到 0（吸顶重排、内容重建、布局被夹），用户看到的就是「一滑就回顶」。
+     上面的 CSS/JS 已经把已知的几条原因都堵了，这里再补一道运行时兜底：
+     只要检测到「不是用户点出来的、从深处突然跳到最顶上」，立刻原地拉回。
+     ============================================================ */
+  var cxJumpUntil = 0;   /* 用户点击触发的合法回顶，时间窗内不拦 */
+  var cxLastY = 0;
+  var cxReverts = 0;
+  var cxDown = false;    /* 手指是否按在网页上（网页内 touchstart 才算） */
+  var cxTouchEnd = 0;    /* 最近一次抬手时间 */
+
+  function cxMarkJump() { cxJumpUntil = Date.now() + 1000; }
+
+  function cxGuard() {
+    var de = document.documentElement;
+    var y = window.pageYOffset || de.scrollTop || 0;
+    var now = Date.now();
+
+    /* 只拦「手势过程中、一步从深处跳到最顶」这一种，其余一律放行：
+       · 手指按在网页上（或刚抬手 250ms 内）= 正在滑 → 中途被拽回顶部就是 bug
+       · 一步跨过 360px 以上 → 排除正常甩动（甩动会一路经过 900/700/500…）
+       · 不在点击时间窗内 → 排除「点分类/点胶囊」这种合法回顶
+       点状态栏回到顶部时网页收不到 touchstart，cxDown=false → 放行。 */
+    var gesture = cxDown || (now - cxTouchEnd < 250);
+    if (y < 40 && cxLastY >= 360 && now > cxJumpUntil && gesture) {
+      var prev = de.style.scrollBehavior;
+      de.style.scrollBehavior = 'auto';
+      window.scrollTo(0, cxLastY);
+      de.style.scrollBehavior = prev;
+      cxReverts++;
+      cxDiag();
+      return;
+    }
+    cxLastY = y;
+    cxDiag();
+  }
+
+  function cxDiag() {
+    if (!/(?:^|[?&])diag=1/.test(location.search)) return;
+    var box = $('cxDiag');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'cxDiag';
+      box.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:9999;background:rgba(17,24,39,.86);color:#fff;' +
+        'font:11px/1.5 ui-monospace,Menlo,monospace;padding:6px 8px;border-radius:8px;pointer-events:none;white-space:pre';
+      document.body.appendChild(box);
+    }
+    var subs = document.querySelector('.subtabs');
+    box.textContent = 'y=' + Math.round(window.pageYOffset) +
+      '\ndocH=' + document.documentElement.scrollHeight +
+      '\nsubsH=' + (subs ? Math.round(subs.getBoundingClientRect().height) : '-') +
+      '\nstuck=' + (subs ? subs.classList.contains('is-stuck') : '-') +
+      '\nreverts=' + cxReverts;
+  }
+
+  function initScrollGuard() {
+    cxLastY = window.pageYOffset || 0;
+    window.addEventListener('scroll', cxGuard, { passive: true });
+    window.addEventListener('touchstart', function () { cxDown = true; }, { passive: true, capture: true });
+    window.addEventListener('touchend', function () { cxDown = false; cxTouchEnd = Date.now(); }, { passive: true, capture: true });
+    window.addEventListener('touchcancel', function () { cxDown = false; cxTouchEnd = Date.now(); }, { passive: true, capture: true });
+    cxDiag();
+    /* 测试钩子：外部可读护栏拦了几次、当前基准位 */
+    window.CX_SCROLL_GUARD = {
+      reverts: function () { return cxReverts; },
+      lastY: function () { return cxLastY; },
+      markJump: cxMarkJump
+    };
+  }
+
   function init() {
     applySiteConfig();
 
@@ -1343,6 +1418,7 @@
     });
 
     applyHash();
+    initScrollGuard();   /* 2026-12-08：兜底护栏，任何来路不明的「突然回顶」都拉回原处 */
 
     /* 地址栏锚点变了就跟着切过去。
        以前没有这个监听，导致两个真实问题：

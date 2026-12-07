@@ -200,48 +200,42 @@
 .subtabs {
   background: var(--card);
   border-radius: var(--radius-lg);
-  padding: 18px;
+  padding: 10px 12px;
   margin-bottom: 16px;
   box-shadow: var(--shadow-card);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  justify-content: center;
-}
 
-/* 2026-10-03：胶囊行吸顶。
-   为什么必须「吸住后收成一行」：14 个玩法时胶囊行是 6 行 301px，
-   纯吸顶会连同上方的分类标签栏一起常驻遮挡 67 + 301 = 368px = 手机屏高的 44%，
-   把访客最想看的价格表挤到几乎看不见 —— 与吸顶的目的相反。
-   收成一行后只占 67 + 62 = 129px（屏高 15%），且不遮挡价格。
-
-   未吸住 = .subtabs 原样（多行、居中、照旧）；
-   吸住   = .is-stuck（单行、左右滑动、选中项自动居中，见 main.js）。 */
-.subtabs {
-  position: sticky;
-  top: 0;                       /* 吸住的位置由 main.js 在进入吸住状态时按标签栏实时高度写入 */
-  z-index: 18;                  /* 低于 .tabs 的 20，避免盖住它 */
-}
-
-.subtabs.is-stuck {
-  display: block;               /* 单行：交给内部横向滚动 */
+  /* 2026-12-08：**恒定单行**。原来未吸顶是多行网格（20 个玩法时 6 行 394px）、
+     吸顶瞬间被 .is-stuck 收成单行 59px —— 文档高度当场矮 335px。
+     iOS 微信（WKWebView）遇到这种「滚动过程中文档突然变矮」，会把滚动位置夹掉
+     / 直接归零，表现就是「往下滑就回顶」；而且只有玩法多的 1 店会触发，
+     玩法少的分店一切正常（用户实测就是这样）。
+     现在两边状态盒模型完全一致：高度不再变化 → 没有重排 → 没有夹断 →
+     吸顶只加一层阴影。代价是胶囊行一直是横向滑动的一行。 */
+  display: block;
   overflow-x: auto;
   overflow-y: hidden;
-  /* 2026-12-08：原来是 touch。吸住后这一行变成横向滚动容器，滚动逻辑会顺手把
-     竖向手势也接过去；配合 scroll-behavior: smooth（每帧写 scrollLeft 都会
-     重启一段横向动画），手指往下滑时页面就不动了。改 auto 交回给文档滚动。 */
   -webkit-overflow-scrolling: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
   white-space: nowrap;
   text-align: center;
-  padding: 10px 12px;
-  /* 2026-12-08：原来是 smooth。选中项居中（main.js 的 subsCenterActive）
-     在滚动过程中每帧都会写 scrollLeft，smooth 会不停重启动画 → 抢手势。 */
   scroll-behavior: auto;
+}
+.subtabs::-webkit-scrollbar { display: none; }
+
+/* 吸顶：位置由 main.js 在吸住时写入 .tabs 的实时高度 */
+.subtabs {
+  position: sticky;
+  top: 0;
+  z-index: 18;                  /* 低于 .tabs 的 20，避免盖住它 */
+}
+
+/* 吸住只改外观，**不改任何布局**（这是 2026-12-08 的关键改动） */
+.subtabs.is-stuck {
   box-shadow: 0 8px 20px rgba(236, 72, 153, .16);
-}.subtabs.is-stuck::-webkit-scrollbar { display: none; }
-.subtabs.is-stuck .subtab {
+}
+
+.subtabs .subtab {
   display: inline-block;
   vertical-align: middle;
   margin: 0 4px;
