@@ -203,6 +203,15 @@ var SERVICE_CATEGORIES = [
         contentImage: 'assets/images/content-item-mwhi5nvcrx8h-85898477.webp',
         prices: [],
         rule: ''
+      },
+      {
+        id: 'item-mxxf0qbsihtf',
+        title: '纵横巅峰赛',
+        subtitle: '',
+        image: null,
+        contentImage: 'assets/images/content-item-mxxf0qbsihtf-1ea2ab98.webp',
+        prices: [],
+        rule: ''
       }
     ],
     cover: 'assets/images/cover-b193a539aad54a1aadf652-0ebd82a8.webp'

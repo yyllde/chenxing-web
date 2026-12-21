@@ -18,7 +18,7 @@ var SITE_CONFIG = {
   favicon: 'assets/images/favicon-32.png',
   fallbackImage: 'assets/images/default-avatar.svg',
   background: 'linear-gradient(180deg,#fce7f3 0%,#fdf2f8 30%,#f3e8ff 100%)',
-  contentRev: 151,
+  contentRev: 153,
   imageVer: {
     'assets/images/hero-0-186325fb.webp': 107,
     'assets/images/sheet-qr-ef849c96.webp': 112,
@@ -47,6 +47,7 @@ var SITE_CONFIG = {
     'assets/images/content-item-mw1dkm9ecbk2-b3be9486.webp': 145,
     'assets/images/content-item-mw1dms6cdhdf-00441ef7.webp': 134,
     'assets/images/content-item-mwhi5nvcrx8h-85898477.webp': 151,
+    'assets/images/content-item-mxxf0qbsihtf-1ea2ab98.webp': 153,
     'assets/images/cover-cat-mw1eehi6ym5e-c32fe33b.webp': 134,
     'assets/images/content-item-mw1eeypk3nh7-aef48e8e.webp': 134,
     'assets/images/cover-0795399f5593455c95a30a-3172cb4b.webp': 107,
